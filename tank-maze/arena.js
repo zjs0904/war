@@ -60,9 +60,13 @@ const powers={
  rapid:{color:"#e199ff",icon:"M-9 -7H-5L1 0L-5 7H-9L-3 0ZM0 -7H4L10 0L4 7H0L6 0Z"}
 };
 let held=false,match=null;
+const touchInputs=[{x:0,y:0,fire:false,tap:false},{x:0,y:0,fire:false,tap:false}];
 window.addEventListener("mouseup",e=>{if(e.button===0)held=false});
 function tank(i,color,a){return {...center(i),color,a,dir:a,path:[],cd:0,boost:0,shield:0,rapid:0}}
 function hud(){
+ const localDuo=mode&&!match;
+ $("secondTouch").hidden=!localDuo;
+ $("touch").classList.toggle("local-duo",localDuo);
  $("left").textContent=score[0];$("right").textContent=score[1];
  for(let t of [p,q])$(t===p?"a":"b").innerHTML="<em></em>".repeat(5-shots.filter(s=>s.owner===t).length);
  $("tip").textContent=match?"房间 "+match.code+" · 你是"+(match.host?"绿色 P1":"红色 P2"):mode?"玩家 2 · 方向键移动，空格射击":"也可用方向键移动";
@@ -79,6 +83,7 @@ function round(){
  document.querySelector("output").textContent="";hud();
 }
 function reset(dual){
+ window.releaseTouch?.();
  mode=dual;$("level").hidden=dual;score=[0,0];state="ready";keys={};
  $("solo").classList.toggle("active",!dual);$("duo").classList.toggle("active",dual);
  $("enemy").textContent=dual?"玩家 2":"电脑";round();q.cd=dual?0:1;
@@ -243,18 +248,24 @@ function update(dt){
  const ax=+!!keys.ArrowRight-!!keys.ArrowLeft,ay=+!!keys.ArrowDown-!!keys.ArrowUp;
  const x=+!!keys.KeyD-!!keys.KeyA,y=+!!keys.KeyS-!!(keys.KeyW||keys.KeyF);
  const oldX=p.x,oldY=p.y;
- drive(p,x||((!mode||match)&&ax),y||((!mode||match)&&ay),dt);
+ const firstTouch=touchInputs[0],secondTouch=touchInputs[1];
+ drive(p,firstTouch.x||x||((!mode||match)&&ax),firstTouch.y||y||((!mode||match)&&ay),dt);
  p.vx=(p.x-oldX)/dt;p.vy=(p.y-oldY)/dt;
  if(mouse)p.a=angle(p,mouse);
  if(held&&p.rapid>0)fire(p);
+ if(firstTouch.fire||firstTouch.tap)fire(p);
+ firstTouch.tap=false;
  if(match){
   const input=match.input;
   drive(q,input.x,input.y,dt);
   if(input.mouse)q.a=angle(q,input.mouse);
   if(input.held&&q.rapid>0)fire(q);
+  if(input.touchFire||match.touchTap)fire(q);
+  match.touchTap=false;
  }else if(mode){
-  drive(q,ax,ay,dt);
-  if(keys.Space)fire(q);
+  drive(q,secondTouch.x||ax,secondTouch.y||ay,dt);
+  if(keys.Space||secondTouch.fire||secondTouch.tap)fire(q);
+  secondTouch.tap=false;
  }else bot(dt);
  let count=shots.length;
  for(let s of shots){
@@ -279,6 +290,7 @@ function update(dt){
 function pause(){
  if(match&&!match.host)return;
  if(!["live","paused"].includes(state))return;
+ window.releaseTouch?.();
  state=state==="live"?"paused":"live";
  document.querySelector("output").textContent=state==="paused"?"已暂停 · 点击继续":"";
  held=false;keys={};hud();

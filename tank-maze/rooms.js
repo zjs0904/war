@@ -121,14 +121,19 @@ function connectRoom(host){
 }
 
 function sendInput(click){
- const x=(+!!keys.KeyD-!!keys.KeyA)||(+!!keys.ArrowRight-!!keys.ArrowLeft);
- const y=(+!!keys.KeyS-!!(keys.KeyW||keys.KeyF))||(+!!keys.ArrowDown-!!keys.ArrowUp);
- if(match.conn.open)match.conn.send({x,y,mouse,held,click});
+ const touch=touchInputs[0];
+ const x=touch.x||(+!!keys.KeyD-!!keys.KeyA)||(+!!keys.ArrowRight-!!keys.ArrowLeft);
+ const y=touch.y||(+!!keys.KeyS-!!(keys.KeyW||keys.KeyF))||(+!!keys.ArrowDown-!!keys.ArrowUp);
+ if(match.conn.open){
+  match.conn.send({x,y,mouse,held,click,touchFire:touch.fire,touchTap:touch.tap});
+  touch.tap=false;
+ }
 }
 function receiveInput(d){
  if(![-1,0,1].includes(d.x)||![-1,0,1].includes(d.y))return;
  if(d.mouse&&(!Number.isFinite(d.mouse.x)||!Number.isFinite(d.mouse.y)))return;
  match.input=d;
+ if(state==="live"&&d.touchTap===true)match.touchTap=true;
  if(state==="live"&&d.click&&d.mouse){q.a=angle(q,d.mouse);fire(q)}
 }
 

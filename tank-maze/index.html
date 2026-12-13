@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>坦克迷阵 · Ricochet</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0c1018;color:#edf1fa;font: bold 15px system-ui,"Microsoft YaHei",sans-serif;min-height:100svh;display:grid;place-items:center;--green:#aff956;--red:#ff7168}
@@ -40,6 +40,36 @@ dialog button:disabled{opacity:.5;cursor:wait}
 #first,#enemy{max-width:18vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [hidden]{display:none!important}
 @media(max-width:480px){nav{width:100%;justify-content:space-between}nav button{padding:0 5px;font-size:12px}nav svg{display:none}output{font-size:15px;padding:10px}}
+.touch,.rotate-note{display:none}
+@media (any-pointer:coarse){
+ .touch{display:flex;position:absolute;inset:auto 0 0;justify-content:space-between;padding:8px;pointer-events:none;--key:clamp(33px,11dvh,54px)}
+ .touch-group,.dpad{display:flex;align-items:end;gap:5px}
+ .touch:not(.local-duo) .touch-group:first-child{display:contents}
+ .touch:not(.local-duo){align-items:end}
+ .dpad{display:grid;grid-template:repeat(2,var(--key))/repeat(3,var(--key))}
+ .touch button{pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none;width:var(--key);height:var(--key);padding:0;background:#0c14268c;color:#fff;border:1px solid #d0ddff8c;font-size:18px}
+ .touch button.pressed{background:#d1e5ffb8;color:#101521}
+ .touch .up{grid-area:1/2}.touch .left{grid-area:2/1}.touch .down{grid-area:2/2}.touch .right{grid-area:2/3}
+ .touch .fire{width:calc(var(--key) * 1.18);height:calc(var(--key) * 1.18);border-radius:50%;font-size:13px;border-color:#aff956;background:#213d219c}
+ .touch .second .fire{border-color:#ff7168;background:#651f299c}
+ .touch .fire.pressed{background:#aff956;color:#101521}.touch .second .fire.pressed{background:#ff7168}
+ .desktop-help{display:none}
+ @media (orientation:portrait){
+  .rotate-note{display:block;color:#ffcf59;margin:7px 0;text-align:center;font-size:12px}
+  .touch{position:relative}
+ }
+ @media (orientation:landscape) and (max-height:650px){
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  main{width:100%;min-width:0;padding:3px 6px}
+  header{justify-content:center;gap:6px}h1{font-size:14px;letter-spacing:0}h1 svg{width:25px;height:25px}
+  nav{order:0;width:auto;padding:2px}nav button,aside button{height:27px;padding:0 6px;font-size:12px}nav svg{display:none}
+  aside{gap:4px}aside button{width:27px;padding:0}aside svg{width:16px;height:16px}
+  select{padding:3px;font-size:12px}
+  section{margin:2px 0;gap:12px;font-size:13px}section b{font-size:21px}section i{display:none}
+  article{width:min(100%,calc((100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 2));margin:auto}
+  footer{justify-content:center;margin:3px 0 0;font-size:11px;gap:8px}footer svg{width:12px;height:12px}
+ }
+}
 </style>
 <main>
 <header>
@@ -54,8 +84,25 @@ dialog button:disabled{opacity:.5;cursor:wait}
 <button id="reset" title="重新开始"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
 </aside></header>
 <section><span><strong id="first">玩家 1</strong><i id="a"></i><b id="left"></b></span><small>比分</small><span><b id="right"></b><i id="b"></i><strong id="enemy">电脑</strong></span></section>
-<article><canvas width="2304" height="1152" aria-label="坦克迷宫战场"></canvas><output></output></article>
-<footer><span><kbd>A ←　S ↓　D →　F / W ↑</kbd>左键射击</span><span id="tip"></span>
+<p class="rotate-note">横转手机可放大战场</p>
+<article><canvas width="2304" height="1152" aria-label="坦克迷宫战场"></canvas><output></output>
+<div class="touch" id="touch" role="group" aria-label="触屏操作">
+ <div class="touch-group">
+  <div class="dpad" id="pad1" aria-label="玩家 1 方向键">
+   <button class="up" data-key="up" aria-label="向上">▲</button><button class="left" data-key="left" aria-label="向左">◀</button>
+   <button class="down" data-key="down" aria-label="向下">▼</button><button class="right" data-key="right" aria-label="向右">▶</button>
+  </div>
+  <button class="fire" id="fire1">发射</button>
+ </div>
+ <div class="touch-group second" id="secondTouch" hidden>
+  <button class="fire" id="fire2" aria-label="玩家 2 发射">发射</button>
+  <div class="dpad" id="pad2" aria-label="玩家 2 方向键">
+   <button class="up" data-key="up" aria-label="向上">▲</button><button class="left" data-key="left" aria-label="向左">◀</button>
+   <button class="down" data-key="down" aria-label="向下">▼</button><button class="right" data-key="right" aria-label="向右">▶</button>
+  </div>
+ </div>
+</div></article>
+<footer><span class="desktop-help"><kbd>A ←　S ↓　D →　F / W ↑</kbd>左键射击</span><span id="tip"></span>
 <span style="color:#ffcf59"><svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M14 2 5 14h6l-1 8 9-12h-6Z"/></svg>加速</span>
 <span style="color:#57deff"><svg viewBox="0 0 24 24"><path d="M12 3L20 6V12Q20 17 12 22Q4 17 4 12V6Z"/></svg>护盾挡一次</span>
 <span style="color:#e199ff"><svg viewBox="0 0 24 24"><path d="M4 5L11 12 4 19M13 5L20 12 13 19"/></svg>按住速射</span></footer>
@@ -73,6 +120,7 @@ dialog button:disabled{opacity:.5;cursor:wait}
 <button id="quit">关闭</button>
 </dialog>
 <script src="peerjs.min.js"></script>
-<script src="arena.js?v=5"></script>
-<script src="rooms.js?v=1"></script>
+<script src="arena.js?v=6"></script>
+<script src="rooms.js?v=2"></script>
+<script src="touch.js?v=1"></script>
 </html>
