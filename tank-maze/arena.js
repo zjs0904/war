@@ -261,8 +261,9 @@ function update(dt){
    }
    burst(t,55,t.color);beep(140,.5);t.dead=true;
    let win=t===q?0:1,name=win?$("enemy").textContent:"玩家 1";
-   state=++score[win]>=5?"over":"between";wait=1.35;
-   document.querySelector("output").textContent=name+(state==="over"?" 获胜！点击再战":" +1");
+   score[win]++;
+   state="between";wait=1.35;
+   document.querySelector("output").textContent=name+" +1";
    hud();return;
   }
  }
@@ -287,7 +288,6 @@ canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onmousemove=e=>mouse=point(e);
 canvas.onmousedown=e=>{
  if(state==="paused")return pause();
- if(state==="over")return reset(mode);
  if(state==="between")return;
  if(e.button!==0)return;
  start();mouse=point(e);p.a=angle(p,mouse);
