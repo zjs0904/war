@@ -40,9 +40,15 @@ dialog button:disabled{opacity:.5;cursor:wait}
 #first,#enemy{max-width:18vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [hidden]{display:none!important}
 @media(max-width:480px){nav{width:100%;justify-content:space-between}nav button{padding:0 5px;font-size:12px}nav svg{display:none}output{font-size:15px;padding:10px}}
-.touch,.rotate-note{display:none}
-@media (any-pointer:coarse){
- .touch{display:flex;position:absolute;inset:auto 0 0;justify-content:space-between;padding:8px;pointer-events:none;--key:clamp(33px,11dvh,54px)}
+.touch,#rotate{display:none}
+.mobile-layout{
+ --play-width:100dvw;
+ --play-height:100dvh;
+ --inset-start:env(safe-area-inset-top);
+ --inset-end:env(safe-area-inset-bottom);
+}
+.mobile-layout #rotate{display:flex;width:auto;padding:0 8px;white-space:nowrap}
+.mobile-layout .touch{display:flex;position:relative;justify-content:space-between;padding:8px;pointer-events:none;--key:clamp(30px,10vw,54px)}
  .touch-group,.dpad{display:flex;align-items:end;gap:5px}
  .touch:not(.local-duo) .touch-group:first-child{display:contents}
  .touch:not(.local-duo){align-items:end}
@@ -53,23 +59,39 @@ dialog button:disabled{opacity:.5;cursor:wait}
  .touch .fire{width:calc(var(--key) * 1.18);height:calc(var(--key) * 1.18);border-radius:50%;font-size:13px;border-color:#aff956;background:#213d219c}
  .touch .second .fire{border-color:#ff7168;background:#651f299c}
  .touch .fire.pressed{background:#aff956;color:#101521}.touch .second .fire.pressed{background:#ff7168}
- .desktop-help{display:none}
- @media (orientation:portrait){
-  .rotate-note{display:block;color:#ffcf59;margin:7px 0;text-align:center;font-size:12px}
-  .touch{position:relative}
- }
- @media (orientation:landscape) and (max-height:650px){
-  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-  main{width:100%;min-width:0;padding:3px 6px}
-  header{justify-content:center;gap:6px}h1{font-size:14px;letter-spacing:0}h1 svg{width:25px;height:25px}
-  nav{order:0;width:auto;padding:2px}nav button,aside button{height:27px;padding:0 6px;font-size:12px}nav svg{display:none}
-  aside{gap:4px}aside button{width:27px;padding:0}aside svg{width:16px;height:16px}
-  select{padding:3px;font-size:12px}
-  section{margin:2px 0;gap:12px;font-size:13px}section b{font-size:21px}section i{display:none}
-  article{width:min(100%,calc((100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 2));margin:auto}
-  footer{justify-content:center;margin:3px 0 0;font-size:11px;gap:8px}footer svg{width:12px;height:12px}
- }
+.mobile-layout .desktop-help{display:none}
+body.game-rotated{overflow:hidden;height:100dvh;min-height:0}
+.mobile-layout.rotated{
+ --play-width:100dvh;
+ --play-height:100dvw;
+ --inset-start:env(safe-area-inset-right);
+ --inset-end:env(safe-area-inset-left);
+ position:fixed;top:0;left:0;width:var(--play-width);height:var(--play-height);
+ min-width:0;overflow:auto;transform-origin:top left;transform:translateX(100dvw) rotate(90deg);
 }
+.mobile-layout.landscape-layout{
+ display:flex;flex-direction:column;justify-content:center;
+ width:var(--play-width);min-width:0;
+ padding:calc(3px + var(--inset-start)) 6px calc(3px + var(--inset-end));
+}
+.landscape-layout:not(.rotated){
+ padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right));
+}
+.landscape-layout.rotated{
+ padding-left:max(6px,env(safe-area-inset-top));padding-right:max(6px,env(safe-area-inset-bottom));
+}
+.landscape-layout header{justify-content:center;gap:6px}
+.landscape-layout h1{font-size:14px;letter-spacing:0}.landscape-layout h1 svg{width:25px;height:25px}
+.landscape-layout nav{order:0;width:auto;padding:2px}.landscape-layout nav svg{display:none}
+.landscape-layout nav button,.landscape-layout aside button{height:27px;padding:0 6px;font-size:12px}
+.landscape-layout aside{gap:4px}.landscape-layout aside svg{width:16px;height:16px}
+.landscape-layout select{padding:3px;font-size:12px}
+.landscape-layout section{margin:2px 0;gap:12px;font-size:13px}
+.landscape-layout section b{font-size:21px}.landscape-layout section i{display:none}
+.landscape-layout article{width:min(100%,calc((var(--play-height) - 88px - var(--inset-start) - var(--inset-end)) * 2));margin:0 auto;flex:none}
+.landscape-layout footer{justify-content:center;margin:3px 0 0;font-size:11px;gap:8px}
+.landscape-layout footer svg{width:12px;height:12px}
+.mobile-layout.landscape-layout .touch{position:absolute;inset:auto 0 0;--key:clamp(30px,calc(var(--play-height) * .11),54px)}
 </style>
 <main>
 <header>
@@ -79,12 +101,12 @@ dialog button:disabled{opacity:.5;cursor:wait}
 <button id="online"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>远程联机</button></nav>
 <select id="level" aria-label="电脑难度"><option>AI · 简单</option><option selected>AI · 普通</option><option>AI · 困难</option><option>AI · 大师</option></select>
 <aside>
+<button id="rotate" type="button">横屏</button>
 <button id="sound" title="音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path id="wave" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
 <button id="pause" title="暂停 / 继续 (Esc)"><svg viewBox="0 0 24 24"><path id="bars" stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
 <button id="reset" title="重新开始"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
 </aside></header>
 <section><span><strong id="first">玩家 1</strong><i id="a"></i><b id="left"></b></span><small>比分</small><span><b id="right"></b><i id="b"></i><strong id="enemy">电脑</strong></span></section>
-<p class="rotate-note">横转手机可放大战场</p>
 <article><canvas width="2304" height="1152" aria-label="坦克迷宫战场"></canvas><output></output>
 <div class="touch" id="touch" role="group" aria-label="触屏操作">
  <div class="touch-group">
@@ -122,5 +144,5 @@ dialog button:disabled{opacity:.5;cursor:wait}
 <script src="peerjs.min.js"></script>
 <script src="arena.js?v=6"></script>
 <script src="rooms.js?v=2"></script>
-<script src="touch.js?v=1"></script>
+<script src="touch.js?v=2"></script>
 </html>

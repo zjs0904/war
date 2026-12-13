@@ -22,9 +22,37 @@
   if(document.hidden)window.releaseTouch();
  });
 
+ const game=document.querySelector("main");
+ const rotate=$("rotate");
+ const physicalLandscape=matchMedia("(orientation: landscape)");
+ const mobileScreen=matchMedia("(any-pointer: coarse), (max-width: 600px)");
+ let chosenLandscape=null;
+
+ function updateOrientation(){
+  const mobile=mobileScreen.matches||navigator.maxTouchPoints>0;
+  const landscape=chosenLandscape??physicalLandscape.matches;
+  const rotatePage=mobile&&landscape!==physicalLandscape.matches;
+  game.classList.toggle("mobile-layout",mobile);
+  game.classList.toggle("landscape-layout",mobile&&landscape);
+  game.classList.toggle("rotated",rotatePage);
+  document.body.classList.toggle("game-rotated",rotatePage);
+  rotate.textContent=landscape?"竖屏":"横屏";
+  rotate.setAttribute("aria-label",landscape?"切换到竖屏":"切换到横屏");
+  window.releaseTouch();
+ }
+ rotate.addEventListener("click",()=>{
+  chosenLandscape=!(chosenLandscape??physicalLandscape.matches);
+  updateOrientation();
+ });
+ for(const query of [physicalLandscape,mobileScreen]){
+  if(query.addEventListener)query.addEventListener("change",updateOrientation);
+  else query.addListener(updateOrientation);
+ }
+ updateOrientation();
+
  function bind(button,player,key){
   button.addEventListener("pointerdown",event=>{
-   if(event.button!==0||event.pointerType==="mouse")return;
+   if(event.button!==0)return;
    event.preventDefault();
    if(state==="paused"){
     if(!match||match.host)pause();
