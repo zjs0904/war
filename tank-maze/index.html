@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>坦克迷阵 · Ricochet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1018;color:#edf1fa;font: bold 15px system-ui,"Microsoft YaHei",sans-serif;min-height:100svh;display:grid;place-items:center;--green:#aff956;--red:#ff7168}
+main{width:min(94vw,1380px,calc(200svh - 400px));min-width:min(94vw,700px);padding:14px 0}
+header,section,footer,nav,button,aside,span{display:flex;align-items:center;gap:12px}
+header,section,footer{justify-content:space-between}
+h1{display:flex;align-items:center;font-size:26px;letter-spacing:2px;margin:0;gap:12px;font-style:italic}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+h1 svg{width:44px;height:40px;fill:var(--green);stroke:none}
+nav{background:#191f2b;border:1px solid #2c3443;padding:4px;border-radius:11px;gap:3px}
+button{font:inherit;color:#aeb9cc;cursor:pointer;background:transparent;border:0;border-radius:7px;height:36px;padding:0 19px;justify-content:center;gap:8px}
+button:hover{background:#303949;color:white}button.active{background:var(--green);color:#10181c}
+aside{gap:8px}aside button{border:1px solid #333e50;background:#1a202d;width:41px;height:41px;padding:0}
+section{justify-content:center;gap:24px;margin:16px 0 12px;font-size:16px}
+b{font:900 32px monospace}span{color:var(--green)}span:last-child{color:var(--red)}
+small{color:#9ba9be;font-size:13px;letter-spacing:1px}
+i{display:flex;gap:4px}i em{height:13px;width:6px;border-radius:2px;background:currentColor;transform:skew(-10deg)}
+article{position:relative;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px #0003}
+canvas{width:100%;display:block;cursor:crosshair;touch-action:none}
+output{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#101521ef;padding:16px 32px;border:1px solid #505d73;border-radius:12px;font-size:22px;pointer-events:none;white-space:nowrap}output:empty{display:none}
+footer{margin-top:16px;font-size:14px;color:#aab6c9;flex-wrap:wrap}footer span,footer span:last-child{color:inherit;gap:8px}kbd{border:1px solid #3b4558;background:#1b2230;padding:3px 8px;border-radius:5px;color:white;font: bold 13px system-ui}
+@media(max-width:760px){header{flex-wrap:wrap}h1{font-size:19px}button{padding:0 8px;font-size:13px}section{gap:10px}span{gap:6px}footer{font-size:12px}nav{order:3}aside button{width:34px;height:34px}i{display:none}}
+</style>
+<main>
+<header>
+<h1><svg viewBox="0 0 44 36"><path d="M10 6h5V2h9v4h4v6h11V9h5v10h-5v-2H28v2H5v-7h5ZM3 21h32v3h3v7h-3v3H3v-3H0v-7h3Zm3 4v5h5v-5Zm10 0v5h5v-5Zm10 0v5h5v-5Z" fill-rule="evenodd"/></svg>坦克迷阵</h1>
+<nav><button id="solo" class="active"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M2 12v4m20-4v4M9 12v2m6-2v2"/></svg>人机对战</button>
+<button id="duo"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2q0-5 7-5t7 5v2M16 5q6 3 0 6m2 4q4 1 4 6"/></svg>双人对战</button></nav>
+<aside>
+<button id="sound" title="音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path id="wave" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
+<button id="pause" title="暂停 / 继续 (Esc)"><svg viewBox="0 0 24 24"><path id="bars" stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
+<button id="reset" title="重新开始"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
+</aside></header>
+<section><span>玩家 1 <i id="a"></i><b id="left"></b></span><small>先得 5 分</small><span><b id="right"></b><i id="b"></i><strong id="enemy">电脑</strong></span></section>
+<article><canvas width="2304" height="1152" aria-label="坦克迷宫战场"></canvas><output></output></article>
+<footer><span><kbd>左键</kbd>瞄准射击　<kbd>右键</kbd>移动</span><span id="tip"></span><span style="color:#ffcf59"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2 5 14h6l-1 8 9-12h-6Z"/></svg>拾取闪电加速</span></footer>
+</main>
+<script src="arena.js"></script>
+</html>
