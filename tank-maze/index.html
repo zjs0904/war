@@ -24,12 +24,15 @@ canvas{width:100%;display:block;cursor:crosshair;touch-action:none}
 output{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#101521ef;padding:16px 32px;border:1px solid #505d73;border-radius:12px;font-size:22px;pointer-events:none;white-space:nowrap}output:empty{display:none}
 footer{margin-top:16px;font-size:14px;color:#aab6c9;flex-wrap:wrap}footer span,footer span:last-child{color:inherit;gap:8px}kbd{border:1px solid #3b4558;background:#1b2230;padding:3px 8px;border-radius:5px;color:white;font: bold 13px system-ui}
 @media(max-width:760px){header{flex-wrap:wrap}h1{font-size:19px}button{padding:0 8px;font-size:13px}section{gap:10px}span{gap:6px}footer{font-size:12px}nav{order:3}aside button{width:34px;height:34px}i{display:none}}
+select{font:inherit;background:#1b2433;color:#aff956;border:1px solid #42516a;border-radius:7px;padding:8px;cursor:pointer}
+header{flex-wrap:wrap}
 </style>
 <main>
 <header>
 <h1><svg viewBox="0 0 44 36"><path d="M10 6h5V2h9v4h4v6h11V9h5v10h-5v-2H28v2H5v-7h5ZM3 21h32v3h3v7h-3v3H3v-3H0v-7h3Zm3 4v5h5v-5Zm10 0v5h5v-5Zm10 0v5h5v-5Z" fill-rule="evenodd"/></svg>坦克迷阵</h1>
 <nav><button id="solo" class="active"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M2 12v4m20-4v4M9 12v2m6-2v2"/></svg>人机对战</button>
 <button id="duo"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2q0-5 7-5t7 5v2M16 5q6 3 0 6m2 4q4 1 4 6"/></svg>双人对战</button></nav>
+<select id="level" aria-label="电脑难度"><option>AI · 简单</option><option selected>AI · 普通</option><option>AI · 困难</option><option>AI · 大师</option></select>
 <aside>
 <button id="sound" title="音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path id="wave" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
 <button id="pause" title="暂停 / 继续 (Esc)"><svg viewBox="0 0 24 24"><path id="bars" stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
@@ -37,10 +40,10 @@ footer{margin-top:16px;font-size:14px;color:#aab6c9;flex-wrap:wrap}footer span,f
 </aside></header>
 <section><span>玩家 1 <i id="a"></i><b id="left"></b></span><small>先得 5 分</small><span><b id="right"></b><i id="b"></i><strong id="enemy">电脑</strong></span></section>
 <article><canvas width="2304" height="1152" aria-label="坦克迷宫战场"></canvas><output></output></article>
-<footer><span><kbd>左键</kbd>瞄准射击　<kbd>右键</kbd>移动</span><span id="tip"></span>
+<footer><span><kbd>A ←　S ↓　D →　F / W ↑</kbd>左键射击</span><span id="tip"></span>
 <span style="color:#ffcf59"><svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M14 2 5 14h6l-1 8 9-12h-6Z"/></svg>加速</span>
 <span style="color:#57deff"><svg viewBox="0 0 24 24"><path d="M12 3L20 6V12Q20 17 12 22Q4 17 4 12V6Z"/></svg>护盾挡一次</span>
 <span style="color:#e199ff"><svg viewBox="0 0 24 24"><path d="M4 5L11 12 4 19M13 5L20 12 13 19"/></svg>按住速射</span></footer>
 </main>
-<script src="arena.js?v=2"></script>
+<script src="arena.js?v=3"></script>
 </html>

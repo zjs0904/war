@@ -11,6 +11,7 @@ function beep(hz,d=.1){
  g.gain.value=.13;g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);
  o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d);
 }
+let nearby;
 function maze(){
  walls=[[0,0,1152,0],[0,576,1152,576],[0,0,0,576],[1152,0,1152,576]];
  links=Array.from({length:128},()=>[]);
@@ -28,9 +29,13 @@ function maze(){
    group=group.map(v=>v===group[b]?group[a]:v);
   }
  }
+ nearby=links.map((_,i)=>{
+  let {x,y}=center(i);
+  return walls.filter(([a,b,u,v])=>a<=x+36&&u>=x-36&&b<=y+36&&v>=y-36);
+ });
 }
 function blocked(x,y,r){
- return walls.some(([a,b,u,v])=>x>a-r&&x<u+r&&y>b-r&&y<v+r);
+ return (nearby[Math.floor(y/72)*16+Math.floor(x/72)]||walls).some(([a,b,u,v])=>x>a-r&&x<u+r&&y>b-r&&y<v+r);
 }
 function clear(a,b,r){
  let n=Math.ceil(dist(a,b)/6);
@@ -60,7 +65,7 @@ function tank(i,color,a){return {...center(i),color,a,dir:a,path:[],cd:0,boost:0
 function hud(){
  $("left").textContent=score[0];$("right").textContent=score[1];
  for(let t of [p,q])$(t===p?"a":"b").innerHTML="<em></em>".repeat(5-shots.filter(s=>s.owner===t).length);
- $("tip").textContent=mode?"玩家 2 · WASD 移动转向，空格射击":state==="ready"?"点击战场开始对战":"当心自己的反弹弹丸";
+ $("tip").textContent=mode?"玩家 2 · 方向键移动，空格射击":"也可用方向键移动";
  $("bars").setAttribute("d",state==="paused"?"M7 5L18 12 7 19Z":"M8 5v14m8-14v14");
 }
 function round(){
@@ -74,7 +79,7 @@ function round(){
  document.querySelector("output").textContent="";hud();
 }
 function reset(dual){
- mode=dual;score=[0,0];state="ready";keys={};
+ mode=dual;$("level").hidden=dual;score=[0,0];state="ready";keys={};
  $("solo").classList.toggle("active",!dual);$("duo").classList.toggle("active",dual);
  $("enemy").textContent=dual?"玩家 2":"电脑";round();q.cd=dual?0:1;
 }
@@ -88,7 +93,7 @@ function fire(t){
 }
 function move(t,x,y,dt){
  let n=Math.hypot(x,y);if(!n)return;
- let f=Math.min(1,dt*(t===q&&!mode?103:154)*(t.boost>0?1.6:1)/n);
+ let f=Math.min(1,dt*(t===q&&!mode?difficulty[level].speed:154)*(t.boost>0?1.6:1)/n);
  t.dir=Math.atan2(y,x);
  if(!blocked(t.x+x*f,t.y,20))t.x+=x*f;
  if(!blocked(t.x,t.y+y*f,20))t.y+=y*f;
@@ -97,6 +102,125 @@ function follow(t,dt){
  let d=t.path[0];if(!d)return;
  move(t,d.x-t.x,d.y-t.y,dt);
  if(dist(t,d)<.01)t.path.shift();
+}
+let level=1;
+const difficulty=[
+ {period:.43,speed:86,error:.43,delay:1.4},
+ {period:.23,speed:113,error:.21,delay:.9},
+ {period:.13,speed:139,error:.08,delay:.56},
+ {period:.075,speed:154,error:.012,delay:.32}
+];
+function drive(t,x,y,dt){
+ if(!x&&!y)return;
+ t.a=Math.atan2(y,x);
+ move(t,100*x,100*y,dt);
+}
+// Forecast with the same wall and bounce rules used by live shots.
+function advance(s,dt,preview=false){
+ s.life-=dt;
+ if(s.life<=0)return false;
+ const x=s.x+s.vx*dt,y=s.y+s.vy*dt;
+ const hitX=blocked(x,s.y,9),hitY=blocked(hitX?s.x:x,y,9);
+ if(hitX||hitY){
+  if(!preview)burst(s,4,s.owner.color);
+  if(s.bounce>=MAX_BOUNCES){s.life=0;return false}
+  s.bounce++;
+ }
+ if(hitX)s.vx*=-1;else s.x=x;
+ if(hitY)s.vy*=-1;else s.y=y;
+ return true;
+}
+function predict(time){
+ let d={x:p.x,y:p.y};
+ for(let i=0;i<16;i++){
+  let x=d.x+p.vx*time/16,y=d.y+p.vy*time/16;
+  if(!blocked(x,d.y,20))d.x=x;
+  if(!blocked(d.x,y,20))d.y=y;
+ }
+ return d;
+}
+function aim(){
+ let target=p;
+ if(level>=2){
+  for(let i=0;i<4;i++)target=predict(Math.min(.85,dist(q,target)/320)*(level===3?1:.7));
+ }
+ if(clear(q,target,10))return angle(q,target);
+ if(clear(q,p,10))return angle(q,p);
+ if(level!==3||dist(q,p)>400)return null;
+ // Search for a bank shot around cover, rejecting rebounds into ourselves.
+ const future=Array.from({length:31},(_,i)=>predict(Math.min(.9,i*.05)));
+ let best=null,limit=90;
+ for(let i=0;i<96;i++){
+  const a=i*Math.PI/48,s={x:q.x,y:q.y,vx:320*Math.cos(a),vy:320*Math.sin(a),life:2,bounce:0};
+  for(let j=1;j<limit&&advance(s,1/60,true);j++){
+   if(s.bounce>2||s.bounce&&dist(s,q)<22)break;
+   if(dist(s,future[Math.round(j/3)])<15){best=a;limit=j;break}
+  }
+ }
+ return best;
+}
+function dodge(){
+ const tracks=[],steps=level===3?18:10;
+ for(let shot of shots){
+  if(dist(shot,q)>steps*20+40)continue;
+  let s={...shot};
+  for(let i=1;i<=steps;i++){
+   if(!advance(s,.02,true)||!advance(s,.02,true))break;
+   if(s.owner!==q||s.bounce)tracks.push({x:s.x,y:s.y,i});
+  }
+ }
+ if(!tracks.length)return null;
+ let best=Infinity,choice=null;
+ const waypoint=q.path[0]||q;
+ for(let k=-1;k<8;k++){
+  let x=k<0?0:Math.cos(k*Math.PI/4),y=k<0?0:Math.sin(k*Math.PI/4);
+  let d={x:q.x,y:q.y},risk=0;
+  for(let i=1;i<=steps;i++){
+   let step=difficulty[level].speed*.04*(q.boost>0?1.6:1);
+   if(!blocked(d.x+x*step,d.y,20))d.x+=x*step;
+   if(!blocked(d.x,d.y+y*step,20))d.y+=y*step;
+   for(let s of tracks)if(s.i===i){
+    let r=dist(s,d);
+    if(r<25)risk+=1000/i;
+    risk+=Math.max(0,40-r)/i;
+   }
+  }
+  if(k===-1&&risk===0)return null;
+  risk+=dist(d,waypoint)*.025;
+  if(risk<best){best=risk;choice={x,y}}
+ }
+ return choice;
+}
+function bot(dt){
+ const skill=difficulty[level];
+ if((think-=dt)<=0){
+  think=skill.period;
+  const visible=clear(q,p,10);
+  route(q,p);
+  if(visible&&dist(q,p)<280)q.path=[];
+  else if(level===3&&!visible){
+   let budget=q.path.length+2,best=q.path;
+   for(let item of items){
+    if(item.delay>0||q[item.type]>1||dist(item,q)>245)continue;
+    route(q,item);
+    let path=q.path;
+    const via={...item};route(via,p);
+    let cost=path.length+via.path.length-(item.type==="shield"?2:0);
+    if(cost<=budget){budget=cost;best=path}
+   }
+   q.path=best;
+  }
+  if(q.cd<=0){
+   let a=aim();
+   if(a!==null){
+    q.a=a+(rand()-.5)*skill.error;fire(q);
+    q.cd=q.rapid>0?Math.max(.12,skill.period):skill.delay;
+   }
+  }else if(visible)q.a=angle(q,p);
+  q.evade=level>=2?dodge():null;
+ }
+ if(q.evade)move(q,q.evade.x*100,q.evade.y*100,dt);
+ else follow(q,dt);
 }
 function update(dt){
  if(state==="between"){
@@ -115,39 +239,20 @@ function update(dt){
    burst(d,12,powers[d.type].color);beep(1150,.25);
   }
  }
- follow(p,dt);
+ const ax=+!!keys.ArrowRight-!!keys.ArrowLeft,ay=+!!keys.ArrowDown-!!keys.ArrowUp;
+ const x=+!!keys.KeyD-!!keys.KeyA,y=+!!keys.KeyS-!!(keys.KeyW||keys.KeyF);
+ const oldX=p.x,oldY=p.y;
+ drive(p,x||(!mode&&ax),y||(!mode&&ay),dt);
+ p.vx=(p.x-oldX)/dt;p.vy=(p.y-oldY)/dt;
  if(mouse)p.a=angle(p,mouse);
  if(held&&p.rapid>0)fire(p);
  if(mode){
-  let x=(keys.KeyD||0)-(keys.KeyA||0),y=(keys.KeyS||0)-(keys.KeyW||0);
-  if(x||y){q.a=Math.atan2(y,x);move(q,x*100,y*100,dt)}
+  drive(q,ax,ay,dt);
   if(keys.Space)fire(q);
- }else{
-  if((think-=dt)<=0){
-   think=.22;route(q,p);
-   if(clear(q,p,10)){
-    if(dist(q,p)<280)q.path=[];
-    q.a=angle(q,p)+(rand()-.5)*.23;
-    if(q.cd<=0){fire(q);q.cd=q.rapid>0?.2:.85+rand()*.6}
-   }
-  }
-  follow(q,dt);
-  if(q.path.length)q.a=q.dir;
- }
+ }else bot(dt);
  let count=shots.length;
  for(let s of shots){
-  s.life-=dt;
-  if(s.life<=0)continue;
-  const x=s.x+s.vx*dt,y=s.y+s.vy*dt;
-  const hitX=blocked(x,s.y,9),hitY=blocked(hitX?s.x:x,y,9);
-  // One impact even when both axes reflect at a corner.
-  if(hitX||hitY){
-   burst(s,4,s.owner.color);
-   if(s.bounce>=MAX_BOUNCES){s.life=0;continue}
-   s.bounce++;
-  }
-  if(hitX)s.vx*=-1;else s.x=x;
-  if(hitY)s.vy*=-1;else s.y=y;
+  if(!advance(s,dt))continue;
   for(let t of [p,q]){
    if(t===s.owner&&!s.bounce)continue;
    if(dist(t,s)>20)continue;
@@ -184,19 +289,23 @@ canvas.onmousedown=e=>{
  if(state==="paused")return pause();
  if(state==="over")return reset(mode);
  if(state==="between")return;
+ if(e.button!==0)return;
  start();mouse=point(e);p.a=angle(p,mouse);
- if(e.button===2)route(p,mouse);
- if(e.button===0){held=true;fire(p)}
+ held=true;fire(p);
 };
 window.onkeydown=e=>{
  if(e.code==="Escape"&&!e.repeat)pause();
- if(mode&&["KeyW","KeyA","KeyS","KeyD","Space"].includes(e.code)){
+ if(e.target===$("level"))return;
+ if(["KeyW","KeyA","KeyS","KeyD","KeyF","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)||(mode&&e.code==="Space")){
+  if(state==="paused")return;
+  document.activeElement?.blur();
   e.preventDefault();start();keys[e.code]=1;
   if(e.code==="Space"&&state==="live")fire(q);
  }
 };
 window.onkeyup=e=>delete keys[e.code];
 window.onblur=()=>{keys={};if(state==="live")pause()};
+$("level").onchange=()=>{level=$("level").selectedIndex;$("level").blur();reset(false)};
 $("solo").onclick=()=>reset(false);$("duo").onclick=()=>reset(true);
 $("reset").onclick=()=>reset(mode);$("pause").onclick=pause;
 $("sound").onclick=()=>{
@@ -246,12 +355,6 @@ function draw(){
   c.save();c.translate(x,y);c.shadowColor=color;c.shadowBlur=20;
   box(-13,-13,26,26,6,color);c.shadowBlur=0;box(-11,-11,22,22,5,"#171e2b");
   c.fillStyle=color;c.fill(new Path2D(icon));c.restore();
- }
- if(p.path.length){
-  c.save();c.strokeStyle=p.color;c.lineWidth=2;c.beginPath();c.moveTo(p.x,p.y);
-  for(let d of p.path)c.lineTo(d.x,d.y);
-  c.setLineDash([3,7]);c.stroke();c.restore();
-  let d=p.path.at(-1);dot(d.x,d.y,7,p.color);dot(d.x,d.y,4,"#172132");
  }
  drawTank(p);drawTank(q);
  for(let s of shots){
