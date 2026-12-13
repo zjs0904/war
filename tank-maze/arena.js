@@ -59,13 +59,13 @@ const powers={
  shield:{color:"#57deff",icon:"M0 -9L8 -6V0Q8 5 0 10Q-8 5 -8 0V-6Z"},
  rapid:{color:"#e199ff",icon:"M-9 -7H-5L1 0L-5 7H-9L-3 0ZM0 -7H4L10 0L4 7H0L6 0Z"}
 };
-let held=false;
+let held=false,match=null;
 window.addEventListener("mouseup",e=>{if(e.button===0)held=false});
 function tank(i,color,a){return {...center(i),color,a,dir:a,path:[],cd:0,boost:0,shield:0,rapid:0}}
 function hud(){
  $("left").textContent=score[0];$("right").textContent=score[1];
  for(let t of [p,q])$(t===p?"a":"b").innerHTML="<em></em>".repeat(5-shots.filter(s=>s.owner===t).length);
- $("tip").textContent=mode?"玩家 2 · 方向键移动，空格射击":"也可用方向键移动";
+ $("tip").textContent=match?"房间 "+match.code+" · 你是"+(match.host?"绿色 P1":"红色 P2"):mode?"玩家 2 · 方向键移动，空格射击":"也可用方向键移动";
  $("bars").setAttribute("d",state==="paused"?"M7 5L18 12 7 19Z":"M8 5v14m8-14v14");
 }
 function round(){
@@ -223,6 +223,7 @@ function bot(dt){
  else follow(q,dt);
 }
 function update(dt){
+ if(match&&!match.host)return;
  if(state==="between"){
   if((wait-=dt)<=0){state="live";round();q.cd=mode?0:1}
   return;
@@ -242,11 +243,16 @@ function update(dt){
  const ax=+!!keys.ArrowRight-!!keys.ArrowLeft,ay=+!!keys.ArrowDown-!!keys.ArrowUp;
  const x=+!!keys.KeyD-!!keys.KeyA,y=+!!keys.KeyS-!!(keys.KeyW||keys.KeyF);
  const oldX=p.x,oldY=p.y;
- drive(p,x||(!mode&&ax),y||(!mode&&ay),dt);
+ drive(p,x||((!mode||match)&&ax),y||((!mode||match)&&ay),dt);
  p.vx=(p.x-oldX)/dt;p.vy=(p.y-oldY)/dt;
  if(mouse)p.a=angle(p,mouse);
  if(held&&p.rapid>0)fire(p);
- if(mode){
+ if(match){
+  const input=match.input;
+  drive(q,input.x,input.y,dt);
+  if(input.mouse)q.a=angle(q,input.mouse);
+  if(input.held&&q.rapid>0)fire(q);
+ }else if(mode){
   drive(q,ax,ay,dt);
   if(keys.Space)fire(q);
  }else bot(dt);
@@ -260,7 +266,7 @@ function update(dt){
     t.shield=0;s.life=0;burst(t,18,powers.shield.color);beep(750);break;
    }
    burst(t,55,t.color);beep(140,.5);t.dead=true;
-   let win=t===q?0:1,name=win?$("enemy").textContent:"玩家 1";
+   let win=t===q?0:1,name=win?$("enemy").textContent:$("first").textContent;
    score[win]++;
    state="between";wait=1.35;
    document.querySelector("output").textContent=name+" +1";
@@ -271,6 +277,7 @@ function update(dt){
  if(count!==shots.length)hud();
 }
 function pause(){
+ if(match&&!match.host)return;
  if(!["live","paused"].includes(state))return;
  state=state==="live"?"paused":"live";
  document.querySelector("output").textContent=state==="paused"?"已暂停 · 点击继续":"";
@@ -290,13 +297,17 @@ canvas.onmousedown=e=>{
  if(state==="paused")return pause();
  if(state==="between")return;
  if(e.button!==0)return;
+ if(match&&!match.host){
+  start();mouse=point(e);held=true;sendInput(true);return;
+ }
  start();mouse=point(e);p.a=angle(p,mouse);
  held=true;fire(p);
 };
 window.onkeydown=e=>{
+ if($("lobby").open)return;
  if(e.code==="Escape"&&!e.repeat)pause();
  if(e.target===$("level"))return;
- if(["KeyW","KeyA","KeyS","KeyD","KeyF","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)||(mode&&e.code==="Space")){
+ if(["KeyW","KeyA","KeyS","KeyD","KeyF","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)||(mode&&!match&&e.code==="Space")){
   if(state==="paused")return;
   document.activeElement?.blur();
   e.preventDefault();start();keys[e.code]=1;
@@ -304,7 +315,7 @@ window.onkeydown=e=>{
  }
 };
 window.onkeyup=e=>delete keys[e.code];
-window.onblur=()=>{keys={};if(state==="live")pause()};
+window.onblur=()=>{keys={};held=false;if(!match&&state==="live")pause()};
 $("level").onchange=()=>{level=$("level").selectedIndex;$("level").blur();reset(false)};
 $("solo").onclick=()=>reset(false);$("duo").onclick=()=>reset(true);
 $("reset").onclick=()=>reset(mode);$("pause").onclick=pause;
@@ -370,6 +381,7 @@ function frame(now){
   let step=Math.min(dt,.008);dt-=step;update(step);
   if(state!=="paused")sparks=sparks.filter(s=>{s.x+=s.vx*step;s.y+=s.vy*step;return (s.life-=step)>0});
  }
+ if(match&&match.host)sendFrame(now);
  draw();requestAnimationFrame(frame);
 }
 reset(false);requestAnimationFrame(frame);

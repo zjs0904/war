@@ -26,24 +26,53 @@ footer{margin-top:16px;font-size:14px;color:#aab6c9;flex-wrap:wrap}footer span,f
 @media(max-width:760px){header{flex-wrap:wrap}h1{font-size:19px}button{padding:0 8px;font-size:13px}section{gap:10px}span{gap:6px}footer{font-size:12px}nav{order:3}aside button{width:34px;height:34px}i{display:none}}
 select{font:inherit;background:#1b2433;color:#aff956;border:1px solid #42516a;border-radius:7px;padding:8px;cursor:pointer}
 header{flex-wrap:wrap}
+dialog{width:min(420px,94vw);background:#171e2b;color:#edf1fa;border:1px solid #39475c;border-radius:18px;padding:24px;box-shadow:0 18px 80px #0008}
+dialog::backdrop{background:#040810cc;backdrop-filter:blur(4px)}
+dialog h2{margin:0 0 18px}dialog small,dialog label{color:#afbdd2;display:block;line-height:1.7}
+dialog input{width:100%;background:#101621;color:white;padding:12px;border:1px solid #42516a;border-radius:8px;font:inherit;margin:6px 0 14px}
+dialog button{background:#2a3547;color:white;width:100%;height:42px}
+dialog button:disabled{opacity:.5;cursor:wait}
+#joinRow{display:flex;align-items:baseline;gap:10px;border-top:1px solid #374256;padding-top:15px;margin-top:18px}
+#join{width:120px;flex:none}
+#roomCode{font-size:36px;letter-spacing:6px;color:var(--green);display:block;text-align:center;margin:20px 0}
+#notice{color:#ffcf59;line-height:1.6}
+#quit{margin-top:16px;background:transparent;border:1px solid #42516a}
+#first,#enemy{max-width:18vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[hidden]{display:none!important}
+@media(max-width:480px){nav{width:100%;justify-content:space-between}nav button{padding:0 5px;font-size:12px}nav svg{display:none}output{font-size:15px;padding:10px}}
 </style>
 <main>
 <header>
 <h1><svg viewBox="0 0 44 36"><path d="M10 6h5V2h9v4h4v6h11V9h5v10h-5v-2H28v2H5v-7h5ZM3 21h32v3h3v7h-3v3H3v-3H0v-7h3Zm3 4v5h5v-5Zm10 0v5h5v-5Zm10 0v5h5v-5Z" fill-rule="evenodd"/></svg>坦克迷阵</h1>
 <nav><button id="solo" class="active"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M2 12v4m20-4v4M9 12v2m6-2v2"/></svg>人机对战</button>
-<button id="duo"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2q0-5 7-5t7 5v2M16 5q6 3 0 6m2 4q4 1 4 6"/></svg>双人对战</button></nav>
+<button id="duo"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2q0-5 7-5t7 5v2M16 5q6 3 0 6m2 4q4 1 4 6"/></svg>双人对战</button>
+<button id="online"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>远程联机</button></nav>
 <select id="level" aria-label="电脑难度"><option>AI · 简单</option><option selected>AI · 普通</option><option>AI · 困难</option><option>AI · 大师</option></select>
 <aside>
 <button id="sound" title="音效"><svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3Z"/><path id="wave" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
 <button id="pause" title="暂停 / 继续 (Esc)"><svg viewBox="0 0 24 24"><path id="bars" stroke-width="4" d="M8 5v14m8-14v14"/></svg></button>
 <button id="reset" title="重新开始"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
 </aside></header>
-<section><span>玩家 1 <i id="a"></i><b id="left"></b></span><small>比分</small><span><b id="right"></b><i id="b"></i><strong id="enemy">电脑</strong></span></section>
+<section><span><strong id="first">玩家 1</strong><i id="a"></i><b id="left"></b></span><small>比分</small><span><b id="right"></b><i id="b"></i><strong id="enemy">电脑</strong></span></section>
 <article><canvas width="2304" height="1152" aria-label="坦克迷宫战场"></canvas><output></output></article>
 <footer><span><kbd>A ←　S ↓　D →　F / W ↑</kbd>左键射击</span><span id="tip"></span>
 <span style="color:#ffcf59"><svg viewBox="0 0 24 24" style="fill:currentColor"><path d="M14 2 5 14h6l-1 8 9-12h-6Z"/></svg>加速</span>
 <span style="color:#57deff"><svg viewBox="0 0 24 24"><path d="M12 3L20 6V12Q20 17 12 22Q4 17 4 12V6Z"/></svg>护盾挡一次</span>
 <span style="color:#e199ff"><svg viewBox="0 0 24 24"><path d="M4 5L11 12 4 19M13 5L20 12 13 19"/></svg>按住速射</span></footer>
 </main>
-<script src="arena.js?v=4"></script>
+<dialog id="lobby" aria-labelledby="roomTitle">
+<h2 id="roomTitle">远程联机 <small>双人对战 · 持续计分</small></h2>
+<div id="setup">
+<label>昵称<input id="nick" maxlength="16" placeholder="最多 16 字，选填" autocomplete="off"></label>
+<button class="active" id="create">创建房间</button>
+<div id="joinRow"><input id="code" aria-label="房间码" inputmode="numeric" maxlength="6" placeholder="6 位房间码" autocomplete="off"><button id="join">加入房间</button></div>
+</div>
+<div id="waiting" hidden><b id="roomCode"></b><button id="copyCode">复制房间码</button></div>
+<p id="notice" role="status"></p>
+<small>通过 PeerJS 公共服务连接，仅与信任的好友分享房间码。对战时请保持页面打开。</small>
+<button id="quit">关闭</button>
+</dialog>
+<script src="peerjs.min.js"></script>
+<script src="arena.js?v=5"></script>
+<script src="rooms.js?v=1"></script>
 </html>
