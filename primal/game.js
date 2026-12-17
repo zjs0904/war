@@ -29,26 +29,37 @@ function dialog(title,body,buttons){
 }
 function close(){modal=false;shade.hidden=true}
 function world(){save();room=null;player=null;effects=[];keys.clear();touch.hidden=true;close()}
-function enemy(type,x,y,rank){
- const hp=[24,30,42,150][type]+rank*9;
- return {type,x,y,hp,max:hp,cd:Math.random(),wind:0,stun:0,rank};
+function enemy(type,x,y,rank,wave=1){
+ const threat=Math.min(wave-1,8);
+ const hp=Math.round(([30,36,51,185][type]+rank*11)*(1+threat*.15));
+ return {type,x,y,hp,max:hp,cd:.55+Math.random()*.7,wind:0,stun:0,rank};
+}
+function spawnWave(id,wave,avoid){
+ const slots=Array.from({length:15},(_,j)=>({
+  x:72+j%5*122+Math.random()*21,
+  y:83+Math.floor(j/5)*104+Math.random()*14
+ }));
+ if(avoid)slots.sort((a,b)=>dist(b,avoid)-dist(a,avoid));
+ return slots.slice(0,Math.min(12,8+wave)).map(({x,y},j)=>enemy(j%3,x,y,id,wave));
 }
 function makeRoom(id){
- const enemies=Array.from({length:9},(_,j)=>enemy(j%3,155+j%3*151+Math.random()*25,99+Math.floor(j/3)*84+Math.random()*15,id));
+ const enemies=spawnWave(id,1,{x:72,y:174});
  const items=[{kind:"weapon",name:"枝棍",x:99,y:180},{kind:"chest",x:195,y:71},{kind:"chest",x:525,y:290}];
  if(Math.random()<.12)items.push({kind:"chest",rare:true,x:551,y:85});
  if(Math.random()<.34)items.push({kind:"merchant",x:96,y:270,stock:[
   {kind:"herb",price:23},{kind:pick(["骨刀","石斧","黑曜斧"]),price:pick([48,55,67])}
  ]});
- return {id,enemies,items,boss:false,done:false,position:null};
+ return {id,enemies,items,wave:1,respawn:0,boss:false,done:false,position:null};
 }
 function enter(id){
  if(id&&!data.cleared.includes(0)){tell("击败巨钳蟹后解锁其他区域");return}
  room=data.rooms[id]??=makeRoom(id);
+ room.wave??=1;
+ room.respawn??=0;
  const at=data.health>0&&room.position?room.position:{x:72,y:174};
  player={...at,hp:data.health||100,dx:1,dy:0,cd:0,dash:0,dashCd:0,inv:data.health?0:2};
  effects=[];keys.clear();close();touch.hidden=false;save();
- tell(room.done?"区域已通关 · 可以继续搜寻宝物":"击败所有怪物，挑战"+regions[id].boss);
+ tell(room.done?"区域已通关 · 可以挑战后续波次":"击败所有怪物，挑战"+regions[id].boss);
 }
 function exit(){dialog("返回世界地图？","当前区域、生命、装备和拾取进度会自动保存。",[["继续战斗",close],["保存并返回",world]])}
 function dropWeapon(name,x,y,dur){
@@ -93,7 +104,7 @@ function hit(kick){
   const d=dist(player,e),dot=((e.x-player.x)*player.dx+(e.y-player.y)*player.dy)/(d||1);
   if(d>range+(e.type===3?13:7)||(d>13&&dot<(kick?.25:.46)))continue;
   landed=true;e.hp-=damage;
-  if(kick){e.wind=0;e.stun=e.type===3?.27:.54;e.cd=.35}
+  if(kick&&e.type!==3){e.wind=0;e.stun=.54;e.cd=.35}
   else e.stun=Math.max(e.stun,.10);
   const push=kick?13:5;
   e.x=clamp(e.x+player.dx*push,27,615);e.y=clamp(e.y+player.dy*push,62,316);
@@ -132,6 +143,7 @@ function step(dt){
  room.position={x:player.x,y:player.y};
  if(keys.has("j"))hit(false);
  if(keys.has("k"))hit(true);
+ const threat=Math.min(room.wave-1,8);
  for(const e of room.enemies){
   const d=dist(e,player),range=[29,36,34,62][e.type];
   e.cd-=dt;e.stun-=dt;
@@ -139,31 +151,47 @@ function step(dt){
   if(e.wind>0){
    e.wind-=dt;
    if(e.wind>0)continue;
-   e.cd=e.type===3?1:.78;
+   e.cd=Math.max(.4,(e.type===3?.87:.66)-threat*.035);
    if(dist(e.target,player)<range&&player.inv<=0){
-    const damage=[11,14,19,32][e.type]+e.rank*2;
+    const damage=[14,17,23,38][e.type]+e.rank*3+threat*2;
     player.hp=Math.max(0,player.hp-damage);
     player.inv=.56;effects.push({x:player.x,y:player.y-10,t:.5,kind:"number",text:"−"+damage,color:"#ff776e"});
     if(player.hp<=0){save();dialog("倒下了","武器、草药、贝币和战场进度都已保留。",[["满血复活",revive],["回世界地图",world]]);return}
    }
   }else if(d<range*.9&&e.cd<=0){
-   e.wind=[.43,.34,.65,.82][e.type];
+   e.wind=[.43,.34,.60,.74][e.type]-threat*.017;
    e.target={x:e.x+(player.x-e.x)*.55,y:e.y+(player.y-e.y)*.55};
   }else if(d<157&&d>range*.6&&e.cd<=.35){
-   const speed=[53,70,43,62][e.type]+e.rank*7;
+   const speed=[62,77,52,71][e.type]+e.rank*8+threat*3;
    e.x+=(player.x-e.x)/d*speed*dt;e.y+=(player.y-e.y)/d*speed*dt;
   }
  }
- if(!room.enemies.length){
-  if(!room.boss){room.boss=true;room.enemies.push(enemy(3,541,184,room.id));tell(regions[room.id].boss+" 出现了！");save()}
-  else if(!room.done){
-   room.done=true;if(!data.cleared.includes(room.id))data.cleared.push(room.id);
-   save();dialog("区域通关",room.id===0?"河岸守卫已击败，密林、雪岭和火山已解锁。":"你击败了 "+regions[room.id].boss+"。",[["留下搜寻宝物",close],["返回世界地图",world]]);
-  }
- }
+ if(!room.enemies.length)advanceWave(dt);
  for(const effect of effects)effect.t-=dt;
  effects=effects.filter(effect=>effect.t>0);
  if((saveIn-=dt)<=0){save();saveIn=1}
+}
+function advanceWave(dt){
+ if(!room.boss){
+  room.boss=true;
+  const x=player.x<W/2?541:99;
+  room.enemies.push(enemy(3,x,184,room.id,room.wave));
+  tell(regions[room.id].boss+" 出现了！");save();return;
+ }
+ if(room.respawn===0){
+  room.respawn=4;
+  if(!room.done){
+   room.done=true;if(!data.cleared.includes(room.id))data.cleared.push(room.id);
+   dialog("区域通关",room.id===0?"密林、雪岭和火山已解锁。留在河岸可以继续挑战下一波。":"首领已击败，可以继续挑战下一波。",[["继续挑战",close],["返回世界地图",world]]);
+  }
+  save();return;
+ }
+ room.respawn=Math.max(0,room.respawn-dt);
+ if(room.respawn>0)return;
+ room.wave++;
+ room.boss=false;
+ room.enemies=spawnWave(room.id,room.wave,player);
+ tell("第 "+room.wave+" 波 · 敌人变强了");save();
 }
 
 function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)}
@@ -302,7 +330,8 @@ function battleView(){
   g.lineWidth=4;g.strokeStyle=e.color;g.globalAlpha=e.t/.18;g.beginPath();g.arc(e.x,e.y,e.r,e.a-.7,e.a+.7);g.stroke();g.globalAlpha=1;
  }
  rect(0,0,640,47,"#14262af4");label(nameOf(room.id),16,20,16);
- label(room.done?"已通关":room.boss?regions[room.id].boss:"剩余怪物 "+room.enemies.length,16,36,10,"#edd292");
+ const progress=room.respawn>0?"刷新 "+Math.ceil(room.respawn)+" 秒":room.boss?regions[room.id].boss:"剩余 "+room.enemies.length+" 只";
+ label("第 "+room.wave+" 波 · "+progress,16,36,10,"#edd292");
  rect(154,13,112,10,"#452c32");rect(154,13,112*player.hp/100,10,"#e47b66");
  label(Math.ceil(player.hp)+" / 100",210,38,10,"#ffe7bb","center");
  const w=data.weapon;
