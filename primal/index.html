@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>原始人大战 · 荒野群岛</title>
+<title>原始人大战 · 溪流竞技场</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101d27;color:#fff1cd;font:bold 16px system-ui,"Microsoft YaHei";display:grid;place-items:center;height:100dvh;user-select:none}
 main{width:min(100vw,177.77dvh,1680px);position:relative;container-type:inline-size}
@@ -11,12 +11,12 @@ button:hover{filter:brightness(1.2)}button:active{transform:translateY(2px)}butt
 #shade{position:absolute;inset:0;background:#0c182999;display:grid;place-items:center}
 section{font-size:clamp(12px,1.55cqw,22px);background:#33262a;border:4px solid #171621;outline:3px solid #d59950;border-radius:9px;max-height:93%;overflow:auto;width:min(90%,32em);padding:1.3em;text-align:center}
 h2{color:#ffcf63;margin:0 0 .6em}p{line-height:1.65;margin:.55em 0}section button{margin:.35em}section button:last-child{background:#39735b}
-#touch{display:none;position:absolute;inset:auto 1% 3%;justify-content:space-between;pointer-events:none}
+#touch{display:none;position:absolute;inset:auto 1% 8%;justify-content:space-between;pointer-events:none}
 #touch div{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#touch button{pointer-events:auto;opacity:.74;width:6.6cqw;height:6.6cqw;padding:0;font-size:2cqw;border-radius:50%}
 [hidden]{display:none!important}@media(any-pointer:coarse){#touch{display:flex}}
 @media(orientation:portrait){main{width:100vw}body:after{content:"横过手机，战场更宽阔";position:fixed;bottom:12%}}
 </style>
-<main><canvas width="640" height="360" aria-label="原始人大战世界地图"></canvas>
+<main><canvas width="640" height="360" aria-label="原始人大战溪流竞技场"></canvas>
 <div id="touch" hidden><div><i></i><button data-k="w">▲</button><i></i><button data-k="a">◀</button><button data-k="s">▼</button><button data-k="d">▶</button></div><div><button data-k="e">拾取</button><button data-k="q">药</button><button data-k=" ">闪</button><i></i><button data-k="k">踢</button><button data-k="j">打</button></div></div>
 <div id="shade" hidden><section></section></div></main>
-<script src="game.js?v=3"></script></html>
+<script src="game.js?v=4"></script></html>
