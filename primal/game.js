@@ -7,13 +7,16 @@ const regions=[
  {name:"霜牙雪岭",x:420,y:103,ground:"#6b8992",light:"#aabec2",mob:["雪兔","雪狼","冰甲兽"],boss:"霜牙狼王"},
  {name:"余烬火山",x:483,y:237,ground:"#66453d",light:"#90604e",mob:["火蜥","灰蝠","熔壳虫"],boss:"熔岩巨兽"}
 ];
-const weapons={枝棍:[15,24,38],骨刀:[23,20,34],石斧:[31,16,43],黑曜斧:[42,27,50]};
+const sling="星纹弹弓";
+const weapons={枝棍:[15,24,38],骨刀:[23,20,34],石斧:[31,16,43],黑曜斧:[42,27,50],[sling]:[22,32,210]};
 const nameOf=i=>regions[i].name,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const pick=a=>a[Math.floor(Math.random()*a.length)],clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 let data={cleared:[],coins:0,herbs:2,weapon:null,health:100,rooms:{}},saved=true;
 try{const raw=JSON.parse(localStorage.getItem(key));if(raw&&Array.isArray(raw.cleared))data={...data,...raw}}catch{}
 let room=null,player=null,effects=[],note="",noteTime=0,time=0,modal=false,last=performance.now(),saveIn=1;
+let practiceSave=null,shots=[];
 function save(){
+ if(practiceSave)return;
  if(player)data.health=player.hp;
  try{localStorage.setItem(key,JSON.stringify(data));saved=true}catch{saved=false}
 }
@@ -28,7 +31,19 @@ function dialog(title,body,buttons){
  }
 }
 function close(){modal=false;shade.hidden=true}
-function world(){save();room=null;player=null;effects=[];keys.clear();touch.hidden=true;close()}
+function world(){
+ if(practiceSave){data=practiceSave;practiceSave=null}else save();
+ room=null;player=null;shots=[];effects=[];noteTime=0;keys.clear();touch.hidden=true;close();
+}
+function practice(){
+ practiceSave=data;
+ data={cleared:[],coins:0,herbs:3,weapon:null,health:100,rooms:{
+  0:{id:0,wave:1,respawn:0,boss:false,done:false,
+   enemies:[enemy(0,186,142,0),enemy(0,250,232,0),enemy(0,462,172,0)],
+   items:[{kind:"weapon",name:sling,x:95,y:233}]}
+ }};
+ enter(0);tell("战斗训练 · E 拾取弹弓 · 不影响正式存档");
+}
 function enemy(type,x,y,rank,wave=1){
  const threat=Math.min(wave-1,8);
  const hp=Math.round(([30,36,51,185][type]+rank*11)*(1+threat*.15));
@@ -58,10 +73,13 @@ function enter(id){
  room.respawn??=0;
  const at=data.health>0&&room.position?room.position:{x:72,y:174};
  player={...at,hp:data.health||100,dx:1,dy:0,cd:0,dash:0,dashCd:0,inv:data.health?0:2};
- effects=[];keys.clear();close();touch.hidden=false;save();
+ effects=[];shots=[];keys.clear();close();touch.hidden=false;save();
  tell(room.done?"区域已通关 · 可以挑战后续波次":"击败所有怪物，挑战"+regions[id].boss);
 }
-function exit(){dialog("返回世界地图？","当前区域、生命、装备和拾取进度会自动保存。",[["继续战斗",close],["保存并返回",world]])}
+function exit(){
+ if(practiceSave){world();return}
+ dialog("返回世界地图？","当前战斗进度已自动保存。",[["继续战斗",close],["返回地图",world]]);
+}
 function dropWeapon(name,x,y,dur){
  room.items.push({kind:"weapon",name,dur,x:clamp(x,38,599),y:clamp(y,64,309)});
 }
@@ -78,7 +96,10 @@ function interact(){
  if(item.kind==="chest"){
   const gold=(item.rare?32:9)+Math.floor(Math.random()*15);
   data.coins+=gold;
-  if(item.rare){dropWeapon(pick(["石斧","黑曜斧","黑曜斧"]),item.x,item.y);data.herbs+=2;tell("超稀有宝箱 · +"+gold+" 贝币 · 草药×2 · 稀有武器")}
+  if(item.rare){
+   const prize=pick(["石斧","黑曜斧","黑曜斧",sling]);
+   dropWeapon(prize,item.x,item.y);data.herbs+=2;tell("超稀有宝箱 · "+prize+" · +"+gold+" 贝币 · 草药×2");
+  }
   else if(Math.random()<.52){dropWeapon(pick(["枝棍","骨刀","石斧"]),item.x,item.y);tell("宝箱 · +"+gold+" 贝币 · 掉落武器")}
   else{data.herbs++;tell("宝箱 · +"+gold+" 贝币 · 草药×1")}
  }
@@ -95,6 +116,11 @@ function shop(v){
 function hit(kick){
  if(player.cd>0||player.dash>0)return;
  const weapon=data.weapon,stats=weapon&&weapons[weapon.name];
+ if(!kick&&weapon?.name===sling){
+  player.cd=.42;
+  shots.push({x:player.x,y:player.y,dx:player.dx,dy:player.dy,left:stats[2],damage:stats[0]});
+  wear(weapon);save();return;
+ }
  const range=kick?39:stats?.[2]||32,damage=kick?11:stats?.[0]||9;
  player.cd=kick?.49:stats?.[0]>=30?.39:.25;
  const a=Math.atan2(player.dy,player.dx);
@@ -103,24 +129,47 @@ function hit(kick){
  for(const e of room.enemies){
   const d=dist(player,e),dot=((e.x-player.x)*player.dx+(e.y-player.y)*player.dy)/(d||1);
   if(d>range+(e.type===3?13:7)||(d>13&&dot<(kick?.25:.46)))continue;
-  landed=true;e.hp-=damage;
-  if(kick&&e.type!==3){e.wind=0;e.stun=.54;e.cd=.35}
+  landed=true;damageEnemy(e,damage);
+  if(kick&&e.type!==3){e.wind=0;e.leap=null;e.stun=.54;e.cd=.35}
   else e.stun=Math.max(e.stun,.10);
   const push=kick?13:5;
   e.x=clamp(e.x+player.dx*push,27,615);e.y=clamp(e.y+player.dy*push,62,316);
-  effects.push({x:e.x,y:e.y-10,t:.52,kind:"number",text:damage,color:"#fff0a9"});
-  if(e.hp<=0){
-   data.coins+=e.type===3?35:3+e.type;
-   if(e.type!==3&&Math.random()<.22)dropWeapon(pick(["枝棍","骨刀","石斧"]),e.x,e.y);
-  }
  }
- if(landed&&weapon&&!kick&&--weapon.dur<=0){data.weapon=null;tell(weapon.name+" 已耗尽耐久")}
+ if(landed&&weapon&&!kick)wear(weapon);
  room.enemies=room.enemies.filter(e=>e.hp>0);
  if(landed)save();
 }
+function wear(weapon){
+ if(--weapon.dur<=0){data.weapon=null;tell(weapon.name+" 已耗尽耐久")}
+}
+function damageEnemy(e,damage){
+ e.hp-=damage;e.flash=.12;
+ effects.push({x:e.x,y:e.y-10,t:.52,kind:"number",text:damage,color:"#fff0a9"});
+ if(e.hp>0)return;
+ data.coins+=e.type===3?35:3+e.type;
+ if(e.type!==3&&Math.random()<.22)dropWeapon(pick(["枝棍","骨刀","石斧"]),e.x,e.y);
+}
+function moveShots(dt){
+ let landed=false;
+ shots=shots.filter(shot=>{
+  const length=Math.min(shot.left,410*dt);
+  let target=null,nearest=Infinity;
+  for(const e of room.enemies){
+   if(e.hp<=0)continue;
+   const along=clamp((e.x-shot.x)*shot.dx+(e.y-shot.y)*shot.dy,0,length);
+   if(along<nearest&&Math.hypot(e.x-shot.x-along*shot.dx,e.y-shot.y-along*shot.dy)<(e.type===3?18:11)){
+    nearest=along;target=e;
+   }
+  }
+  if(target){damageEnemy(target,shot.damage);landed=true;return false}
+  shot.x+=shot.dx*length;shot.y+=shot.dy*length;shot.left-=length;
+  return shot.left>0&&shot.x>0&&shot.x<W&&shot.y>46&&shot.y<333;
+ });
+ if(landed){room.enemies=room.enemies.filter(e=>e.hp>0);save()}
+}
 function revive(){
  Object.assign(player,{hp:100,x:72,y:174,inv:2});room.position={x:72,y:174};
- for(const e of room.enemies){e.wind=0;e.cd=1}close();save();tell("已在入口复活");
+ for(const e of room.enemies){e.wind=0;e.leap=null;e.cd=1}shots=[];close();save();tell("已在入口复活");
 }
 function act(k){
  if(!room||modal||player.hp<=0)return;
@@ -128,36 +177,62 @@ function act(k){
  if(k==="e")interact();
  if(k==="q"&&data.herbs&&player.hp<100){data.herbs--;player.hp=Math.min(100,player.hp+42);tell("使用草药 · 生命恢复");save()}
  if(k==="j"||k==="k")hit(k==="k");
- if(k===" "&&player.dashCd<=0){player.dash=.17;player.dashCd=.74;player.inv=.23;player.cd=0}
+ if(k===" "&&player.dashCd<=0){
+  faceMovement();player.dash=.17;player.dashCd=.74;player.inv=.23;player.cd=0;
+ }
 }
 function stream(y){return 323+Math.sin(y/48)*33}
+function faceMovement(){
+ const x=Number(keys.has("d")||keys.has("arrowright"))-Number(keys.has("a")||keys.has("arrowleft"));
+ const y=Number(keys.has("s")||keys.has("arrowdown"))-Number(keys.has("w")||keys.has("arrowup"));
+ if(!x&&!y)return false;
+ if(!player.dash){const length=Math.hypot(x,y);player.dx=x/length;player.dy=y/length}
+ return true;
+}
+function playerHit(damage){
+ if(player.inv>0)return false;
+ player.hp=Math.max(0,player.hp-damage);
+ player.inv=.56;effects.push({x:player.x,y:player.y-10,t:.5,kind:"number",text:"−"+damage,color:"#ff776e"});
+ if(player.hp>0)return false;
+ save();dialog("倒下了","装备和进度已保留。",[["满血复活",revive],["回世界地图",world]]);
+ return true;
+}
+function frogLeap(e,dt,threat){
+ const leap=e.leap;
+ leap.progress=Math.min(1,leap.progress+dt/.24);
+ e.x=leap.x+(e.target.x-leap.x)*leap.progress;
+ e.y=leap.y+(e.target.y-leap.y)*leap.progress;
+ if(leap.progress<1)return false;
+ e.leap=null;e.cd=1.05;
+ return dist(e,player)<24&&playerHit(15+threat*2);
+}
 function step(dt){
  time+=dt;noteTime-=dt;
  if(!room||modal)return;
  for(const timer of ["cd","dash","dashCd","inv"])player[timer]=Math.max(0,player[timer]-dt);
- const x=Number(keys.has("d")||keys.has("arrowright"))-Number(keys.has("a")||keys.has("arrowleft"));
- const y=Number(keys.has("s")||keys.has("arrowdown"))-Number(keys.has("w")||keys.has("arrowup"));
- if((x||y)&&!player.dash){const length=Math.hypot(x,y);player.dx=x/length;player.dy=y/length}
+ const moving=faceMovement();
  const water=room.id===0&&Math.abs(player.x-stream(player.y))<31,speed=player.dash?325:water?76:114;
- if(x||y||player.dash){player.x=clamp(player.x+player.dx*speed*dt,25,615);player.y=clamp(player.y+player.dy*speed*dt,57,318)}
+ if(moving||player.dash){player.x=clamp(player.x+player.dx*speed*dt,25,615);player.y=clamp(player.y+player.dy*speed*dt,57,318)}
  room.position={x:player.x,y:player.y};
  if(keys.has("j"))hit(false);
  if(keys.has("k"))hit(true);
+ moveShots(dt);
  const threat=Math.min(room.wave-1,8);
  for(const e of room.enemies){
   const d=dist(e,player),range=[29,36,34,62][e.type];
-  e.cd-=dt;e.stun-=dt;
+  e.cd-=dt;e.stun-=dt;e.flash=Math.max(0,(e.flash||0)-dt);
+  const frog=room.id===0&&e.type===0;
+  if(e.leap){if(frogLeap(e,dt,threat))return;continue}
   if(e.stun>0)continue;
   if(e.wind>0){
    e.wind-=dt;
    if(e.wind>0)continue;
+   if(frog){e.leap={x:e.x,y:e.y,progress:0};continue}
    e.cd=Math.max(.4,(e.type===3?.87:.66)-threat*.035);
-   if(dist(e.target,player)<range&&player.inv<=0){
-    const damage=[14,17,23,38][e.type]+e.rank*3+threat*2;
-    player.hp=Math.max(0,player.hp-damage);
-    player.inv=.56;effects.push({x:player.x,y:player.y-10,t:.5,kind:"number",text:"−"+damage,color:"#ff776e"});
-    if(player.hp<=0){save();dialog("倒下了","武器、草药、贝币和战场进度都已保留。",[["满血复活",revive],["回世界地图",world]]);return}
-   }
+   if(dist(e.target,player)<range&&playerHit([14,17,23,38][e.type]+e.rank*3+threat*2))return;
+  }else if(frog&&d<86&&e.cd<=0){
+   e.wind=.53-threat*.017;
+   e.target={x:player.x,y:clamp(player.y,62,316)};
   }else if(d<range*.9&&e.cd<=0){
    e.wind=[.43,.34,.60,.74][e.type]-threat*.017;
    e.target={x:e.x+(player.x-e.x)*.55,y:e.y+(player.y-e.y)*.55};
@@ -172,6 +247,11 @@ function step(dt){
  if((saveIn-=dt)<=0){save();saveIn=1}
 }
 function advanceWave(dt){
+ if(practiceSave){
+  shots=[];
+  dialog("训练完成","可以重新练习青蛙的扑击，也可以回地图开始正式战斗。",[["再练一轮",()=>{world();practice()}],["返回地图",world]]);
+  return;
+ }
  if(!room.boss){
   room.boss=true;
   const x=player.x<W/2?541:99;
@@ -191,6 +271,9 @@ function advanceWave(dt){
  room.wave++;
  room.boss=false;
  room.enemies=spawnWave(room.id,room.wave,player);
+ if(Math.random()<.12&&!room.items.some(item=>item.kind==="chest"&&item.rare)){
+  room.items.push({kind:"chest",rare:true,x:551,y:85});
+ }
  tell("第 "+room.wave+" 波 · 敌人变强了");save();
 }
 
@@ -247,7 +330,9 @@ function worldView(){
   if(active)label("继续探索",m.x,m.y-21,10,"#fff4b4","center");
  }
  rect(0,313,640,47,"#10212a");rect(21,322,598,1,"#4f6965");
- label("点击区域进入战场",24,345,12);label("贝币 "+data.coins+"   ·   草药 "+data.herbs+"   ·   "+(saved?"本机自动存档":"存档不可用"),615,345,11,"#acc2b3","right");
+ label("点击区域进入战场",24,345,12);
+ rect(209,328,192,25,"#544073");label("战斗训练 · 试用星纹弹弓",305,345,12,"#ffe6ff","center");
+ label("贝币 "+data.coins+"   ·   草药 "+data.herbs+"   ·   "+(saved?"本机自动存档":"存档不可用"),615,345,11,"#acc2b3","right");
 }
 function inside(x,y,p){
  let yes=false;for(let i=0,j=p.length-1;i<p.length;j=i++)if((p[i][1]>y)!==(p[j][1]>y)&&x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])yes=!yes;return yes;
@@ -275,15 +360,17 @@ function terrain(){
  }
 }
 function creature(e){
- const s=e.type===3?1.65:1,x=e.x,y=e.y;
+ const s=e.type===3?1.65:1,x=e.x;
+ const frog=room.id===0&&e.type===0,jump=e.leap?Math.sin(e.leap.progress*Math.PI)*19:0;
+ const y=e.y-jump+(frog&&e.wind>0?3:0);
  const colors=room.id===0?["#87c357","#74cceb","#f47c58","#ed6548"]:["#b2cb7b","#d9a783","#b4928c","#e68051"];
- const c=colors[e.type];
- if(e.wind>0){
-  const rr=[29,36,34,62][e.type];
+ const c=e.flash>0?"#fff4c5":colors[e.type];
+ if(e.wind>0||e.leap){
+  const rr=frog?24:[29,36,34,62][e.type];
   ellipse(e.target.x,e.target.y,rr,rr,"#fd624342");
   g.strokeStyle="#ff8065";g.lineWidth=1.5;g.beginPath();g.arc(e.target.x,e.target.y,rr,0,7);g.stroke();
  }
- ellipse(x,y+7,13*s,5*s,"#17292b80");
+ ellipse(x,e.y+7,13*s,5*s,"#17292b80");
  if(e.type===1){
   polygon([[x-13,y],[x-22,y-8],[x-22,y+7]],"#446e8b");ellipse(x,y,14,8,c);ellipse(x+7,y-2,2,2,"#102b31");
  }else{
@@ -299,12 +386,20 @@ function creature(e){
 }
 function warrior(){
  const {x,y,dx,dy}=player, skin=player.inv>0&&Math.floor(time*18)%2?"#fff7d7":"#efa971";
+ if(player.dash>0)for(let i=1;i<=3;i++)ellipse(x-dx*i*9,y-dy*i*9-5,8,12,"#9ae7de55");
  ellipse(x,y+8,11,4,"#192c2c88");
  rect(x-6,y-2,4,11,skin);rect(x+3,y-2,4,11,skin);
  rect(x-8,y-10,16,13,"#d57b49");rect(x-8,y-4,16,3,"#633d33");
  ellipse(x,y-15,8,8,skin);rect(x-8,y-21,16,5,"#462d31");rect(x+Math.sign(dx)*3,y-15,2,2,"#352c2b");
  ellipse(x+dx*10,y+dy*7-5,4,4,skin);
- if(data.weapon){g.strokeStyle="#58332e";g.lineWidth=4;g.beginPath();g.moveTo(x+dx*8,y+dy*6-5);g.lineTo(x+dx*20+2,y+dy*17-8);g.stroke();ellipse(x+dx*20+2,y+dy*17-8,4,4,data.weapon.name==="黑曜斧"?"#ba86e4":"#ddd49c")}
+ if(data.weapon?.name===sling)slingArt(x+dx*14,y+dy*12-6);
+ else if(data.weapon){g.strokeStyle="#58332e";g.lineWidth=4;g.beginPath();g.moveTo(x+dx*8,y+dy*6-5);g.lineTo(x+dx*20+2,y+dy*17-8);g.stroke();ellipse(x+dx*20+2,y+dy*17-8,4,4,data.weapon.name==="黑曜斧"?"#ba86e4":"#ddd49c")}
+}
+function slingArt(x,y){
+ ellipse(x,y,12,10,"#b06cf455");g.strokeStyle="#eabbff";g.lineWidth=3;
+ g.beginPath();g.moveTo(x,y+7);g.lineTo(x,y);g.lineTo(x-6,y-7);
+ g.moveTo(x,y);g.lineTo(x+6,y-7);g.stroke();
+ rect(x-6,y-8,12,2,"#fff2c9");
 }
 function itemArt(o){
  const {x,y}=o;
@@ -315,7 +410,8 @@ function itemArt(o){
  }else if(o.kind==="merchant"){
   polygon([[x-13,y+7],[x-9,y-10],[x+8,y-10],[x+13,y+7]],"#594265");ellipse(x,y-14,8,8,"#b697c3");
   rect(x-9,y-14,18,5,"#342c4a");rect(x-4,y-13,2,2,"#ffd979");rect(x+3,y-13,2,2,"#ffd979");
- }else{
+ }else if(o.name===sling)slingArt(x,y);
+ else{
   g.strokeStyle="#533329";g.lineWidth=5;g.beginPath();g.moveTo(x-8,y+5);g.lineTo(x+7,y-7);g.stroke();ellipse(x+7,y-7,5,4,o.name==="黑曜斧"?"#c785e6":"#eed8a3");
  }
  if(dist(o,player)<30)label("E  "+(o.kind==="weapon"?o.name:o.kind==="merchant"?"神秘商人":o.rare?"超稀有宝箱":"打开宝箱"),x,y-20,10,"#fffad0","center");
@@ -325,15 +421,21 @@ function battleView(){
  for(const o of room.items)itemArt(o);
  for(const e of room.enemies)creature(e);
  warrior();
+ for(const shot of shots){
+  g.strokeStyle="#d39aff";g.lineWidth=2;g.beginPath();g.moveTo(shot.x-shot.dx*12,shot.y-shot.dy*12);g.lineTo(shot.x,shot.y);g.stroke();
+  ellipse(shot.x,shot.y,3,3,"#fff1d8");
+ }
  for(const e of effects){
   if(e.kind==="number"){label(e.text,e.x,e.y-(.52-e.t)*24,12,e.color,"center");continue}
   g.lineWidth=4;g.strokeStyle=e.color;g.globalAlpha=e.t/.18;g.beginPath();g.arc(e.x,e.y,e.r,e.a-.7,e.a+.7);g.stroke();g.globalAlpha=1;
  }
- rect(0,0,640,47,"#14262af4");label(nameOf(room.id),16,20,16);
+ rect(0,0,640,47,"#14262af4");label(practiceSave?"河滩训练":nameOf(room.id),16,20,16);
  const progress=room.respawn>0?"刷新 "+Math.ceil(room.respawn)+" 秒":room.boss?regions[room.id].boss:"剩余 "+room.enemies.length+" 只";
- label("第 "+room.wave+" 波 · "+progress,16,36,10,"#edd292");
+ label(practiceSave?progress:"第 "+room.wave+" 波 · "+progress,16,36,10,"#edd292");
  rect(154,13,112,10,"#452c32");rect(154,13,112*player.hp/100,10,"#e47b66");
  label(Math.ceil(player.hp)+" / 100",210,38,10,"#ffe7bb","center");
+ rect(426,13,84,5,"#243b40");rect(426,13,84*(1-player.dashCd/.74),5,"#7ed3be");
+ label(player.dashCd>0?"闪避冷却":"闪避就绪",468,34,10,"#a3e1d5","center");
  const w=data.weapon;
  label(w?w.name+"  "+w.dur+"/"+weapons[w.name][1]:"赤手空拳",289,21,13,"#ffe1a0");
  label("贝币 "+data.coins+"   草药 "+data.herbs,289,37,10,"#bbd5bf");
@@ -351,6 +453,7 @@ function frame(now){
 canvas.addEventListener("pointerdown",e=>{
  const b=canvas.getBoundingClientRect(),p={x:(e.clientX-b.left)*W/b.width,y:(e.clientY-b.top)*H/b.height};
  if(!room){
+  if(p.x>=209&&p.x<=401&&p.y>=328&&p.y<=353){practice();return}
   const id=regions.findIndex(m=>Math.abs(p.x-m.x)<45&&p.y>m.y-21&&p.y<m.y+45);
   if(id>=0)enter(id);
  }else if(p.x>540&&p.y<47&&!modal)exit();
